@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resume Editor</title>
+
+<!-- Libraries -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  --bg: #0f1117;
+  --surface: #161b27;
+  --surface2: #1c2333;
+  --border: #252d3d;
+  --border2: #2e3a50;
+  --text: #e2e8f0;
+  --muted: #64748b;
+  --dim: #334155;
+  --accent: #6366f1;
+  --accent-glow: rgba(99,102,241,0.15);
+  --accent-hover: #818cf8;
+  --green: #10b981;
+  --green-dim: rgba(16,185,129,0.1);
+  --yellow: #f59e0b;
+  --red: #ef4444;
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Inter', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ── */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-icon {
+  width: 30px; height: 30px;
+  background: var(--accent);
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-name {
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.3px;
+}
+
+.brand-tag {
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+
+.step-indicators {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.step-dot {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  transition: all 0.2s;
+}
+
+.step-dot.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.step-dot.done {
+  background: var(--green-dim);
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.step-line {
+  width: 28px; height: 1px;
+  background: var(--border);
+}
+
+/* ── Main layout ── */
+.workspace {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ── Left panel ── */
+.left-panel {
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.panel-section {
+  border-bottom: 1px solid var(--border);
+  padding: 20px;
+}
+
+.panel-section:last-child { border-bottom: none; flex: 1; display: flex; flex-direction: column; }
+
+.section-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-num {
+  width: 18px; height: 18px;
+  background: var(--accent);
+  border-radius: 50%;
+  font-size: 10px;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ── Upload zone ── */
+.upload-zone {
+  border: 1.5px dashed var(--border2);
+  border-radius: 10px;
+  padding: 24px 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: var(--surface2);
+}
+
+.upload-zone:hover, .upload-zone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+}
+
+.upload-icon {
+  width: 36px; height: 36px;
+  margin: 0 auto 10px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.upload-text { font-size: 13px; color: var(--text); font-weight: 500; }
+.upload-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+input[type="file"] { display: none; }
+
+.file-loaded {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--green-dim);
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  margin-top: 10px;
+}
+
+.file-loaded-name { font-size: 12px; font-weight: 500; color: var(--green); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-clear { font-size: 11px; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); }
+.file-clear:hover { color: var(--red); border-color: var(--red); }
+
+/* ── Section selector ── */
+.section-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.section-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-family: var(--sans);
+  transition: all 0.15s;
+  text-align: left;
+}
+
+.section-btn:hover { border-color: var(--accent); color: var(--text); }
+.section-btn.selected { border-color: var(--accent); background: var(--accent-glow); color: var(--accent); font-weight: 500; }
+
+.section-btn-label { flex: 1; }
+.section-btn-check { opacity: 0; font-size: 12px; color: var(--accent); }
+.section-btn.selected .section-btn-check { opacity: 1; }
+
+/* ── Paste area ── */
+.paste-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 160px;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.7;
+  padding: 12px 14px;
+  resize: none;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+textarea:focus { border-color: var(--accent); }
+textarea::placeholder { color: var(--dim); }
+
+.paste-hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 8px;
+  line-height: 1.5;
+}
+
+/* ── Action buttons ── */
+.actions {
+  display: flex;
+  gap: 8px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 7px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: white; flex: 1; justify-content: center; }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-secondary { background: var(--surface2); border: 1px solid var(--border2); color: var(--muted); }
+.btn-secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
+.btn-download { background: var(--green-dim); border: 1px solid var(--green); color: var(--green); }
+.btn-download:hover:not(:disabled) { background: rgba(16,185,129,0.2); }
+
+/* ── Right panel - preview ── */
+.right-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.preview-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.preview-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preview-badge {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-weight: 500;
+}
+
+.badge-original { background: rgba(100,116,139,0.15); color: var(--muted); border: 1px solid var(--border); }
+.badge-updated { background: var(--accent-glow); color: var(--accent-hover); border: 1px solid rgba(99,102,241,0.3); }
+
+.preview-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.tab {
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+}
+
+.tab.active { background: var(--surface2); border-color: var(--border); color: var(--text); }
+.tab:hover:not(.active) { color: var(--text); }
+
+.preview-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 32px 40px;
+}
+
+/* ── Resume preview ── */
+.resume-page {
+  max-width: 760px;
+  margin: 0 auto;
+  background: white;
+  border-radius: 4px;
+  padding: 48px 52px;
+  box-shadow: 0 4px 40px rgba(0,0,0,0.4);
+  font-family: 'Calibri', 'Arial', sans-serif;
+  color: #1a1a1a;
+  font-size: 10.5pt;
+  line-height: 1.4;
+  min-height: 600px;
+}
+
+.resume-page h1 { font-size: 18pt; font-weight: 700; margin-bottom: 2px; }
+.resume-page h2 { font-size: 11pt; font-weight: 700; border-bottom: 1px solid #1a1a1a; padding-bottom: 2px; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+.resume-page h3 { font-size: 10.5pt; font-weight: 700; margin-bottom: 1px; }
+.resume-page p { margin-bottom: 4px; }
+.resume-page ul { margin: 4px 0 8px 16px; }
+.resume-page li { margin-bottom: 2px; }
+.resume-page a { color: inherit; }
+
+/* Diff highlighting */
+.diff-new { background: #dcfce7; border-left: 3px solid #16a34a; padding-left: 4px; }
+.diff-old { background: #fee2e2; text-decoration: line-through; color: #991b1b; }
+
+/* ── Empty / loading states ── */
+.empty-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--dim);
+  text-align: center;
+  gap: 12px;
+  padding: 40px;
+}
+
+.empty-preview svg { opacity: 0.2; }
+.empty-preview h3 { font-size: 15px; color: var(--muted); }
+.empty-preview p { font-size: 13px; max-width: 300px; }
+
+.loading-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgba(15,17,23,0.85);
+  backdrop-filter: blur(4px);
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  z-index: 100;
+  border-radius: 4px;
+}
+
+.loading-overlay.show { display: flex; }
+
+.spinner {
+  width: 36px; height: 36px;
+  border: 2px solid var(--border2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.loading-text { font-size: 13px; color: var(--muted); }
+
+/* ── Log ── */
+.log-panel {
+  border-top: 1px solid var(--border);
+  padding: 10px 24px;
+  max-height: 80px;
+  overflow-y: auto;
+  flex-shrink: 0;
+  background: var(--surface);
+}
+
+.log-line {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  padding: 1px 0;
+}
+
+.log-line.ok { color: var(--green); }
+.log-line.err { color: var(--red); }
+.log-line.info { color: var(--accent-hover); }
+
+/* ── Change history ── */
+.history-panel {
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.history-item {
+  padding: 12px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.history-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.history-section-name { font-size: 12px; font-weight: 500; color: var(--accent-hover); }
+.history-time { font-size: 11px; color: var(--dim); }
+.history-preview { font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+.restore-btn {
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.restore-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg width="16" height="16" fill="none" stroke="white" stroke-width="2.5" viewBox="0 0 24 24">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+      </svg>
+    </div>
+    <span class="brand-name">Resume Editor</span>
+    <span class="brand-tag">AI-powered</span>
+  </div>
+  <div class="step-indicators">
+    <div class="step-dot active" id="stepDot1">1</div>
+    <div class="step-line"></div>
+    <div class="step-dot" id="stepDot2">2</div>
+    <div class="step-line"></div>
+    <div class="step-dot" id="stepDot3">3</div>
+  </div>
+</div>
+
+<div class="workspace">
+
+  <!-- Left Panel -->
+  <div class="left-panel">
+
+    <!-- Step 1: Upload -->
+    <div class="panel-section">
+      <div class="section-label">
+        <div class="step-num">1</div>
+        Upload your resume
+      </div>
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+        <div class="upload-icon">
+          <svg width="18" height="18" fill="none" stroke="#6366f1" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <div class="upload-text">Drop your .docx file here</div>
+        <div class="upload-sub">or click to browse</div>
+      </div>
+      <input type="file" id="fileInput" accept=".docx">
+      <div id="fileLoaded" style="display:none" class="file-loaded">
+        <svg width="14" height="14" fill="none" stroke="#10b981" stroke-width="2" viewBox="0 0 24 24">
+          <polyline points="20 6 9 17 4 12"/>
+        </svg>
+        <span class="file-loaded-name" id="fileLoadedName"></span>
+        <span class="file-clear" onclick="clearFile()">× Remove</span>
+      </div>
+    </div>
+
+    <!-- Step 2: Pick section -->
+    <div class="panel-section" id="step2Panel" style="opacity:0.4;pointer-events:none">
+      <div class="section-label">
+        <div class="step-num">2</div>
+        Select section to update
+      </div>
+      <div class="section-picker" id="sectionPicker">
+        <!-- populated dynamically -->
+      </div>
+    </div>
+
+    <!-- Step 3: Paste content -->
+    <div class="panel-section" id="step3Panel" style="opacity:0.4;pointer-events:none;flex:1;display:flex;flex-direction:column">
+      <div class="section-label">
+        <div class="step-num">3</div>
+        Paste tailored content
+      </div>
+      <div class="paste-area">
+        <textarea id="tailoredContent" placeholder="Paste your tailored bullet points here...
+
+Example:
+• Led development of RAG pipeline using ChromaDB + BM25, reducing analyst reporting from 4 hours to 10 minutes
+• Rebuilt anomaly detection model with severity-ranked outputs, driving adoption from near-zero to 60% in 6 weeks
+• Partnered with 8-person engineering team to ship AI-powered customer servicing workflows serving 2M+ users"></textarea>
+        <div class="paste-hint">Paste bullet points, a paragraph, or full section content. Claude will match your original formatting exactly — font, size, bold, spacing.</div>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="actions">
+      <button class="btn btn-secondary" id="previewBtn" disabled onclick="previewChange()">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+        </svg>
+        Preview
+      </button>
+      <button class="btn btn-primary" id="applyBtn" disabled onclick="applyChange()">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+        </svg>
+        Apply to resume
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Right Panel -->
+  <div class="right-panel">
+    <div class="preview-topbar">
+      <div class="preview-title">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
+        </svg>
+        Preview
+        <span class="preview-badge badge-original" id="previewBadge">original</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="preview-tabs">
+          <div class="tab active" onclick="switchTab('preview')" id="tabPreview">Document</div>
+          <div class="tab" onclick="switchTab('history')" id="tabHistory">History</div>
+        </div>
+        <button class="btn btn-download" id="downloadBtn" disabled onclick="downloadDocx()" style="padding:6px 14px;font-size:12px">
+          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Download .docx
+        </button>
+      </div>
+    </div>
+
+    <div id="tabContentPreview" style="flex:1;overflow-y:auto;position:relative;display:flex;flex-direction:column">
+      <div class="preview-content" id="previewContent">
+        <div class="empty-preview">
+          <svg width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
+          </svg>
+          <h3>Upload your resume to start</h3>
+          <p>Your .docx will render here. Changes appear in real-time before you apply them.</p>
+        </div>
+      </div>
+      <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div class="loading-text" id="loadingText">Processing with Claude…</div>
+      </div>
+    </div>
+
+    <div id="tabContentHistory" style="display:none;flex:1;overflow-y:auto">
+      <div class="history-panel" id="historyPanel">
+        <div style="color:var(--dim);font-size:13px;text-align:center;padding:40px 20px">No changes applied yet.</div>
+      </div>
+    </div>
+
+    <div class="log-panel" id="logPanel"></div>
+  </div>
+
+</div>
+
+<script>
+// ── State ──
+let originalFile = null;        // raw ArrayBuffer of uploaded .docx
+let currentDocxBuffer = null;   // current working .docx ArrayBuffer
+let resumeXml = null;           // current document.xml string
+let originalXml = null;         // original document.xml (never mutated)
+let docxZip = null;             // JSZip object
+let parsedSections = [];        // [{name, identifier, xmlSnippet}]
+let selectedSection = null;
+let changeHistory = [];
+let previewMode = false;        // true = showing preview diff
+
+// ── Logging ──
+function log(msg, type = '') {
+  const panel = document.getElementById('logPanel');
+  const line = document.createElement('div');
+  line.className = 'log-line ' + type;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  panel.appendChild(line);
+  panel.scrollTop = panel.scrollHeight;
+}
+
+// ── Step indicators ──
+function setStep(step) {
+  for (let i = 1; i <= 3; i++) {
+    const dot = document.getElementById('stepDot' + i);
+    if (i < step) { dot.className = 'step-dot done'; dot.textContent = '✓'; }
+    else if (i === step) { dot.className = 'step-dot active'; dot.textContent = i; }
+    else { dot.className = 'step-dot'; dot.textContent = i; }
+  }
+}
+
+// ── File upload ──
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('dragover'); handleFile(e.dataTransfer.files[0]); });
+document.getElementById('fileInput').addEventListener('change', e => handleFile(e.target.files[0]));
+
+async function handleFile(file) {
+  if (!file || !file.name.endsWith('.docx')) {
+    log('Please upload a .docx file', 'err');
+    return;
+  }
+
+  log('Loading ' + file.name + '…');
+  const buffer = await file.arrayBuffer();
+  originalFile = buffer.slice(0);
+  currentDocxBuffer = buffer.slice(0);
+
+  try {
+    // Load into JSZip
+    docxZip = await JSZip.loadAsync(buffer);
+    resumeXml = await docxZip.file('word/document.xml').async('string');
+    originalXml = resumeXml;
+
+    // Render preview
+    await renderDocxPreview(buffer);
+
+    // Parse sections from XML
+    parsedSections = extractSections(resumeXml);
+    populateSectionPicker(parsedSections);
+
+    // Update UI
+    document.getElementById('fileLoaded').style.display = 'flex';
+    document.getElementById('fileLoadedName').textContent = file.name;
+    document.getElementById('step2Panel').style.cssText = 'opacity:1;pointer-events:auto;';
+    document.getElementById('previewBadge').textContent = 'original';
+    document.getElementById('previewBadge').className = 'preview-badge badge-original';
+    setStep(2);
+    log('Resume loaded. ' + parsedSections.length + ' sections detected.', 'ok');
+  } catch (e) {
+    log('Error reading file: ' + e.message, 'err');
+  }
+}
+
+function clearFile() {
+  originalFile = currentDocxBuffer = resumeXml = originalXml = docxZip = null;
+  parsedSections = []; selectedSection = null; changeHistory = [];
+  document.getElementById('fileLoaded').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+  document.getElementById('step2Panel').style.cssText = 'opacity:0.4;pointer-events:none;';
+  document.getElementById('step3Panel').style.cssText = 'opacity:0.4;pointer-events:none;flex:1;display:flex;flex-direction:column';
+  document.getElementById('previewBtn').disabled = true;
+  document.getElementById('applyBtn').disabled = true;
+  document.getElementById('downloadBtn').disabled = true;
+  document.getElementById('sectionPicker').innerHTML = '';
+  document.getElementById('tailoredContent').value = '';
+  document.getElementById('previewContent').innerHTML = `<div class="empty-preview">
+    <svg width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <polyline points="14 2 14 8 20 8"/>
+      <line x1="16" y1="13" x2="8" y2="13"/>
+    </svg>
+    <h3>Upload your resume to start</h3>
+    <p>Your .docx will render here.</p>
+  </div>`;
+  setStep(1);
+}
+
+// ── Render .docx preview using mammoth ──
+async function renderDocxPreview(buffer) {
+  const arrayBuffer = buffer instanceof ArrayBuffer ? buffer : await buffer.arrayBuffer();
+  const result = await mammoth.convertToHtml({ arrayBuffer });
+  document.getElementById('previewContent').innerHTML = `<div class="resume-page">${result.value}</div>`;
+}
+
+// ── Parse sections from XML ──
+function extractSections(xml) {
+  // Find heading-like paragraphs — look for bold, ALL-CAPS, or heading styles
+  const sections = [];
+  const paragraphRegex = /<w:p[ >][\s\S]*?<\/w:p>/g;
+  let match;
+  const seenNames = new Set();
+
+  while ((match = paragraphRegex.exec(xml)) !== null) {
+    const para = match[0];
+    const text = extractTextFromPara(para);
+    if (!text || text.length < 2 || text.length > 60) continue;
+
+    const isHeading = para.includes('w:styleId="Heading') ||
+      para.includes('<w:pStyle w:val="Heading') ||
+      (isBoldParagraph(para) && text === text.toUpperCase() && text.length > 3) ||
+      (isBoldParagraph(para) && /^[A-Z\s&\/\-]+$/.test(text) && text.length > 3);
+
+    if (isHeading && !seenNames.has(text)) {
+      seenNames.add(text);
+      sections.push({ name: text, paraOffset: match.index });
+    }
+  }
+
+  return sections;
+}
+
+function extractTextFromPara(para) {
+  return (para.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || [])
+    .map(t => t.replace(/<[^>]+>/g, ''))
+    .join('').trim();
+}
+
+function isBoldParagraph(para) {
+  const firstRun = para.match(/<w:r[ >][\s\S]*?<\/w:r>/);
+  if (!firstRun) return false;
+  return firstRun[0].includes('<w:b/>') || firstRun[0].includes('<w:b ');
+}
+
+// ── Populate section picker ──
+function populateSectionPicker(sections) {
+  const picker = document.getElementById('sectionPicker');
+  const fallbacks = ['Summary', 'Experience', 'Education', 'Skills', 'Projects', 'Certifications'];
+  const items = sections.length > 0 ? sections : fallbacks.map(n => ({ name: n }));
+
+  picker.innerHTML = items.map((s, i) => `
+    <button class="section-btn" onclick="selectSection(${i})" id="secBtn${i}">
+      <span class="section-btn-label">${s.name}</span>
+      <span class="section-btn-check">✓</span>
+    </button>`).join('');
+}
+
+function selectSection(i) {
+  document.querySelectorAll('.section-btn').forEach(b => b.classList.remove('selected'));
+  document.getElementById('secBtn' + i).classList.add('selected');
+  selectedSection = parsedSections[i] || { name: document.querySelectorAll('.section-btn')[i].textContent.trim() };
+
+  document.getElementById('step3Panel').style.cssText = 'opacity:1;pointer-events:auto;flex:1;display:flex;flex-direction:column';
+  document.getElementById('previewBtn').disabled = false;
+  document.getElementById('applyBtn').disabled = false;
+  setStep(3);
+  log('Selected section: ' + selectedSection.name, 'info');
+}
+
+// ── Claude API call ──
+async function callClaude(systemPrompt, userMessage) {
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 1000,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userMessage }]
+    })
+  });
+  const data = await response.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.content[0].text;
+}
+
+// ── Preview change ──
+async function previewChange() {
+  const tailored = document.getElementById('tailoredContent').value.trim();
+  if (!tailored) { log('Paste some content first', 'err'); return; }
+  if (!selectedSection) { log('Select a section first', 'err'); return; }
+
+  showLoading('Generating preview with Claude…');
+
+  try {
+    const systemPrompt = `You are a resume editor. Your job is to produce updated DOCX XML for a specific section of a resume. 
+
+Rules:
+1. PRESERVE ALL FORMATTING: Match the exact font, size, bold, spacing, and structure from the original XML.
+2. Only replace the CONTENT (bullet text, descriptions) — never change styles, runs, or paragraph properties.
+3. Return ONLY the replacement XML paragraphs for the section. No explanation, no markdown, no code fences.
+4. Match the number of bullet points and structure as closely as possible.
+5. Keep the section header paragraph exactly as-is.`;
+
+    const sectionXml = getSectionXml(resumeXml, selectedSection);
+
+    const userMessage = `Here is the current XML for the "${selectedSection.name}" section of the resume:
+
+${sectionXml}
+
+Replace the bullet point content with this tailored content (preserve all XML formatting, bold, spacing exactly):
+
+${tailored}
+
+Return only the replacement XML paragraphs.`;
+
+    const updatedXml = await callClaude(systemPrompt, userMessage);
+
+    // Show diff preview
+    const previewEl = document.getElementById('previewContent');
+    const tempXml = resumeXml.replace(sectionXml, cleanXmlResponse(updatedXml));
+    const tempBuffer = await rebuildDocx(tempXml);
+    await renderDocxPreview(tempBuffer);
+
+    // Highlight changed section
+    highlightSection(selectedSection.name);
+
+    document.getElementById('previewBadge').textContent = 'preview';
+    document.getElementById('previewBadge').className = 'preview-badge badge-updated';
+    previewMode = true;
+    log('Preview ready for: ' + selectedSection.name, 'ok');
+  } catch (e) {
+    log('Preview error: ' + e.message, 'err');
+  } finally {
+    hideLoading();
+  }
+}
+
+// ── Apply change ──
+async function applyChange() {
+  const tailored = document.getElementById('tailoredContent').value.trim();
+  if (!tailored) { log('Paste some content first', 'err'); return; }
+  if (!selectedSection) { log('Select a section first', 'err'); return; }
+
+  showLoading('Applying changes with Claude…');
+
+  try {
+    const systemPrompt = `You are a precise DOCX XML editor. Your ONLY job is to replace bullet point text content in a resume section while preserving 100% of the XML formatting structure.
+
+CRITICAL RULES:
+1. Keep every <w:pPr>, <w:rPr>, <w:pStyle>, <w:ind>, <w:spacing>, font size, bold tags EXACTLY as they are in the original.
+2. Only change the text inside <w:t> tags.
+3. Return ONLY the XML — no explanations, no markdown code fences, no preamble.
+4. The section header paragraph must be returned unchanged.
+5. If the tailored content has more bullets than the original, create new paragraphs copying the EXACT same <w:pPr> and <w:rPr> as existing bullet paragraphs.
+6. If the tailored content has fewer bullets, remove extra paragraphs.`;
+
+    const sectionXml = getSectionXml(resumeXml, selectedSection);
+
+    const userMessage = `Current XML for "${selectedSection.name}" section:
+
+${sectionXml}
+
+---
+
+New content to apply (preserve all XML structure, only change text):
+
+${tailored}
+
+Return ONLY the updated XML paragraphs. No markdown, no explanation.`;
+
+    const rawResult = await callClaude(systemPrompt, userMessage);
+    const updatedXml = cleanXmlResponse(rawResult);
+
+    // Store history
+    changeHistory.unshift({
+      section: selectedSection.name,
+      time: new Date().toLocaleTimeString(),
+      original: sectionXml,
+      updated: updatedXml,
+      tailored: tailored.substring(0, 120) + (tailored.length > 120 ? '…' : '')
+    });
+
+    // Apply to current XML
+    resumeXml = resumeXml.replace(sectionXml, updatedXml);
+
+    // Rebuild .docx buffer
+    currentDocxBuffer = await rebuildDocx(resumeXml);
+
+    // Re-render
+    await renderDocxPreview(currentDocxBuffer);
+    highlightSection(selectedSection.name);
+
+    // Update UI
+    document.getElementById('previewBadge').textContent = 'updated';
+    document.getElementById('previewBadge').className = 'preview-badge badge-updated';
+    document.getElementById('downloadBtn').disabled = false;
+    document.getElementById('tailoredContent').value = '';
+    updateHistoryPanel();
+
+    log('Applied changes to: ' + selectedSection.name, 'ok');
+    setStep(3);
+  } catch (e) {
+    log('Apply error: ' + e.message, 'err');
+  } finally {
+    hideLoading();
+  }
+}
+
+// ── Extract section XML ──
+function getSectionXml(xml, section) {
+  if (!section.paraOffset) {
+    // Fallback: find by section name text
+    const nameEscaped = section.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const idx = xml.search(new RegExp(nameEscaped));
+    if (idx === -1) return '';
+    section.paraOffset = idx;
+  }
+
+  // Find the paragraph at this offset and the next section heading
+  // We'll extract from current section heading to next heading or end of relevant block
+  const from = xml.lastIndexOf('<w:p ', section.paraOffset);
+  const fromClean = from === -1 ? section.paraOffset : from;
+
+  // Find next section heading (next bold/heading paragraph after this one)
+  const rest = xml.substring(fromClean + 100);
+  const nextSectionIdx = findNextSectionIdx(rest);
+
+  const to = nextSectionIdx === -1 ? Math.min(fromClean + 8000, xml.length) : fromClean + 100 + nextSectionIdx;
+  return xml.substring(fromClean, to);
+}
+
+function findNextSectionIdx(xmlChunk) {
+  const paragraphRegex = /<w:p[ >][\s\S]*?<\/w:p>/g;
+  let match;
+  let charCount = 0;
+  let paraCount = 0;
+
+  while ((match = paragraphRegex.exec(xmlChunk)) !== null) {
+    paraCount++;
+    if (paraCount < 2) { charCount = match.index + match[0].length; continue; }
+    const para = match[0];
+    const text = extractTextFromPara(para);
+    if (!text || text.length < 2) { charCount = match.index + match[0].length; continue; }
+
+    const isHeading = para.includes('w:styleId="Heading') ||
+      para.includes('<w:pStyle w:val="Heading') ||
+      (isBoldParagraph(para) && text === text.toUpperCase() && text.length > 3 && !/[•\-–]/.test(text));
+
+    if (isHeading) return match.index;
+    charCount = match.index + match[0].length;
+  }
+  return -1;
+}
+
+// ── Clean Claude's XML response ──
+function cleanXmlResponse(text) {
+  // Remove markdown code fences if Claude added them
+  return text
+    .replace(/^```xml\n?/i, '')
+    .replace(/^```\n?/i, '')
+    .replace(/\n?```$/i, '')
+    .trim();
+}
+
+// ── Rebuild .docx from modified XML ──
+async function rebuildDocx(newDocumentXml) {
+  const zip = await JSZip.loadAsync(originalFile.slice(0));
+  zip.file('word/document.xml', newDocumentXml);
+  return await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
+}
+
+// ── Download ──
+async function downloadDocx() {
+  if (!currentDocxBuffer) return;
+  const blob = new Blob([currentDocxBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  const ts = new Date().toISOString().slice(0,10);
+  saveAs(blob, `resume_tailored_${ts}.docx`);
+  log('Downloaded resume_tailored_' + ts + '.docx', 'ok');
+}
+
+// ── Highlight changed section in preview ──
+function highlightSection(sectionName) {
+  const page = document.querySelector('.resume-page');
+  if (!page) return;
+  const allEls = page.querySelectorAll('h1, h2, h3, h4, p, li');
+  let inSection = false;
+  allEls.forEach(el => {
+    el.style.background = '';
+    const text = el.textContent.trim().toUpperCase();
+    if (text === sectionName.toUpperCase() || text.includes(sectionName.toUpperCase())) {
+      inSection = true;
+      el.style.background = 'rgba(99,102,241,0.08)';
+      el.style.borderLeft = '3px solid #6366f1';
+      el.style.paddingLeft = '6px';
+    } else if (inSection) {
+      if (el.tagName.match(/^H[1-4]$/)) { inSection = false; return; }
+      el.style.background = 'rgba(99,102,241,0.04)';
+    }
+  });
+}
+
+// ── History panel ──
+function updateHistoryPanel() {
+  const panel = document.getElementById('historyPanel');
+  if (changeHistory.length === 0) {
+    panel.innerHTML = '<div style="color:var(--dim);font-size:13px;text-align:center;padding:40px 20px">No changes applied yet.</div>';
+    return;
+  }
+  panel.innerHTML = changeHistory.map((h, i) => `
+    <div class="history-item">
+      <div class="history-item-header">
+        <span class="history-section-name">${h.section}</span>
+        <span style="display:flex;align-items:center;gap:8px">
+          <span class="history-time">${h.time}</span>
+          <span class="restore-btn" onclick="restoreVersion(${i})">Restore</span>
+        </span>
+      </div>
+      <div class="history-preview">${h.tailored}</div>
+    </div>`).join('');
+}
+
+function restoreVersion(i) {
+  const h = changeHistory[i];
+  resumeXml = resumeXml.replace(h.updated, h.original);
+  rebuildDocx(resumeXml).then(buf => {
+    currentDocxBuffer = buf;
+    renderDocxPreview(buf);
+    log('Restored: ' + h.section, 'info');
+  });
+}
+
+// ── Tab switching ──
+function switchTab(tab) {
+  document.getElementById('tabPreview').className = tab === 'preview' ? 'tab active' : 'tab';
+  document.getElementById('tabHistory').className = tab === 'history' ? 'tab active' : 'tab';
+  document.getElementById('tabContentPreview').style.display = tab === 'preview' ? 'flex' : 'none';
+  document.getElementById('tabContentHistory').style.display = tab === 'history' ? 'flex' : 'none';
+}
+
+// ── Loading overlay ──
+function showLoading(msg) {
+  document.getElementById('loadingText').textContent = msg || 'Processing…';
+  document.getElementById('loadingOverlay').classList.add('show');
+  document.getElementById('previewBtn').disabled = true;
+  document.getElementById('applyBtn').disabled = true;
+}
+
+function hideLoading() {
+  document.getElementById('loadingOverlay').classList.remove('show');
+  document.getElementById('previewBtn').disabled = false;
+  document.getElementById('applyBtn').disabled = false;
+}
+</script>
+</body>
+</html>
